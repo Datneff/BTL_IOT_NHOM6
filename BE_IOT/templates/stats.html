@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Thống kê Giao thông</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100 font-sans">
+    <div class="container mx-auto p-4">
+        <h1 class="text-3xl font-bold text-center mb-4">Thống kê Giao thông</h1>
+        <canvas id="trafficChart" class="w-full"></canvas>
+        <div class="mt-4">
+            <a href="{{ url_for('index') }}" class="text-blue-500">Quay lại Theo dõi</a> | 
+            <a href="{{ url_for('devices') }}" class="text-blue-500">Quản lý Thiết bị</a>
+        </div>
+    </div>
+    <script>
+        fetch('/api/stats')
+            .then(response => response.json())
+            .then(data => {
+                const labels = data.map(d => new Date(d.timestamp).toLocaleTimeString());
+                const count1 = data.map(d => d.count1);
+                const count2 = data.map(d => d.count2);
+                const density1 = data.map(d => d.density1);
+                const density2 = data.map(d => d.density2);
+
+                new Chart(document.getElementById('trafficChart'), {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            { label: 'Số xe H1', data: count1, borderColor: 'green', fill: false },
+                            { label: 'Số xe H2', data: count2, borderColor: 'blue', fill: false },
+                            { label: 'Mật độ H1', data: density1, borderColor: 'limegreen', fill: false },
+                            { label: 'Mật độ H2', data: density2, borderColor: 'lightblue', fill: false }
+                        ]
+                    },
+                    options: { scales: { y: { beginAtZero: true } } }
+                });
+            });
+    </script>
+</body>
+</html>

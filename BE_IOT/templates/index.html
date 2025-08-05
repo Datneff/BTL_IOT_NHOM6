@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Điều khiển Đèn Giao Thông</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        .light {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: inline-block;
+            border: 2px solid #888;
+            margin: 0 8px 0 0;
+            box-shadow: 0 0 6px #999;
+        }
+        .green { background: #19e619; }
+        .red   { background: #e61919; }
+        .yellow{ background: #ffdb19; }
+        .off   { background: #cccccc; }
+        .countdown {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #374151;
+        }
+        .video-box {
+            background: #fff;
+            border-radius: 1rem;
+            box-shadow: 0 2px 10px #0002;
+            padding: 1rem;
+            margin-bottom: 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        video, img {
+            width: 100%;
+            max-width: 720px;
+            border-radius: 0.5rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+    <div class="container mx-auto max-w-3xl p-4">
+        <h1 class="text-2xl font-bold text-center mb-4">Điều khiển Đèn Giao Thông</h1>
+
+        {% if error %}
+            <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">{{ error }}</div>
+        {% endif %}
+        {% if no_devices %}
+            <div class="bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded mb-4">Không có thiết bị nào.</div>
+        {% endif %}
+
+        <!-- VIDEO FEED -->
+        <div class="video-box">
+            <div class="w-full flex items-center justify-between mb-2">
+                <div class="text-lg font-semibold">Video Giao Thông</div>
+                <div>
+                    <label for="device_select" class="mr-1 font-medium">Thiết bị:</label>
+                    <select id="device_select" name="device_select"
+                        class="p-1 border rounded"
+                        onchange="window.location.href='{{ url_for('video_feed', device_id=0) }}'.replace('0', this.value)">
+                        {% for device in devices %}
+                            <option value="{{ device[0] }}" {% if device[0] == current_device_id %}selected{% endif %}>{{ device[1] }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            {% if current_device_id %}
+                <img src="{{ url_for('video_feed', device_id=current_device_id) }}" alt="Video Feed" id="videoFeed">
+            {% else %}
+                <div class="text-gray-500 py-10">Chưa chọn thiết bị hoặc chưa có thiết bị nào.</div>
+            {% endif %}
+        </div>
+
+        <!-- HIỂN THỊ 2 HƯỚNG GIAO THÔNG -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- HƯỚNG 1 -->
+            <div class="bg-white p-4 rounded shadow flex flex-col items-center">
+                <h2 class="font-semibold text-lg mb-2">Hướng 1</h2>
+                <div class="flex items-center mb-2">
+                    <span id="light1_red" class="light off"></span>
+                    <span id="light1_yellow" class="light off"></span>
+                    <span id="light1_green" class="light off"></span>
+                    <span class="ml-2" id="cur_label1">--</span>
+                </div>
+                <div class="countdown mb-2">
+                    <span id="cur_time1">--</span> s
+                </div>
+                <div class="text-gray-700 mb-2">
+                    <span class="font-semibold">Sắp tới:</span> <span id="next_label1">--</span> (<span id="next_time1">--</span> s)
+                </div>
+            </div>
+            <!-- HƯỚNG 2 -->
+            <div class="bg-white p-4 rounded shadow flex flex-col items-center">
+                <h2 class="font-semibold text-lg mb-2">Hướng 2</h2>
+                <div class="flex items-center mb-2">
+                    <span id="light2_red" class="light off"></span>
+                    <span id="light2_yellow" class="light off"></span>
+                    <span id="light2_green" class="light off"></span>
+                    <span class="ml-2" id="cur_label2">--</span>
+                </div>
+                <div class="countdown mb-2">
+                    <span id="cur_time2">--</span> s
+                </div>
+                <div class="text-gray-700 mb-2">
+                    <span class="font-semibold">Sắp tới:</span> <span id="next_label2">--</span> (<span id="next_time2">--</span> s)
+                </div>
+            </div>
+        </div>
+
+        <!-- SỬA THỦ CÔNG -->
+        <div class="mt-6">
+            <form action="{{ url_for('update_timings') }}" method="post" class="grid grid-cols-2 gap-4 bg-white p-4 rounded shadow max-w-lg mx-auto">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Xanh H1 (s):</label>
+                    <input type="number" name="green1" id="green1_input" value="{{ green1 }}" min="10" max="60" class="mt-1 block w-full p-2 border rounded">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Đỏ H1 (s):</label>
+                    <input type="number" name="red1" id="red1_input" value="{{ red1 }}" min="10" max="60" class="mt-1 block w-full p-2 border rounded">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Xanh H2 (s):</label>
+                    <input type="number" name="green2" id="green2_input" value="{{ green2 }}" min="10" max="60" class="mt-1 block w-full p-2 border rounded">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Đỏ H2 (s):</label>
+                    <input type="number" name="red2" id="red2_input" value="{{ red2 }}" min="10" max="60" class="mt-1 block w-full p-2 border rounded">
+                </div>
+                <div class="col-span-2">
+                    <button type="submit" class="mt-2 w-full bg-blue-500 text-white p-2 rounded hover:bg-blue-600">Cập nhật</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="mt-4 flex gap-4 justify-center">
+            <a href="{{ url_for('stats') }}" class="bg-green-500 text-white p-2 rounded hover:bg-green-600">Thống Kê</a>
+            <a href="{{ url_for('devices') }}" class="bg-indigo-500 text-white p-2 rounded hover:bg-indigo-600">Quản lý Thiết Bị</a>
+        </div>
+    </div>
+
+    <script>
+    const socket = io('http://localhost:5000');
+
+    // Hàm cập nhật bóng đèn và nhãn
+    function updateLights(phase, countdown, green1, red1, green2, red2, yellow_time) {
+        // HƯỚNG 1
+        let curColor1, nextColor1, curTime1, nextTime1;
+        if (phase === "PHASE1_GREEN") {
+            curColor1 = "green"; nextColor1 = "yellow";
+            curTime1 = countdown; nextTime1 = yellow_time;
+        } else if (phase === "PHASE1_YELLOW") {
+            curColor1 = "yellow"; nextColor1 = "red";
+            curTime1 = countdown; nextTime1 = Math.round(red1);
+        } else { // đỏ
+            curColor1 = "red"; nextColor1 = "green";
+            curTime1 = countdown; nextTime1 = Math.round(green1);
+        }
+        // HƯỚNG 2
+        let curColor2, nextColor2, curTime2, nextTime2;
+        if (phase === "PHASE2_GREEN") {
+            curColor2 = "green"; nextColor2 = "yellow";
+            curTime2 = countdown; nextTime2 = yellow_time;
+        } else if (phase === "PHASE2_YELLOW") {
+            curColor2 = "yellow"; nextColor2 = "red";
+            curTime2 = countdown; nextTime2 = Math.round(red2);
+        } else { // đỏ
+            curColor2 = "red"; nextColor2 = "green";
+            curTime2 = countdown; nextTime2 = Math.round(green2);
+        }
+
+        // Gán màu hiện tại bằng màu sắp tới để khớp với LED vật lý
+        curColor1 = nextColor1;
+        curColor2 = nextColor2;
+
+        // --- BẮT ĐẦU SỬA ĐOẠN NÀY ---
+        // Nếu 1 bên vàng, bên kia phải chờ hết vàng mới được chuyển trạng thái
+        const isH1Yellow = (phase === "PHASE1_YELLOW");
+        const isH2Yellow = (phase === "PHASE2_YELLOW");
+
+        // HƯỚNG 1: Nếu HƯỚNG 2 đang vàng thì giữ nguyên nextColor và nextTime
+        let newNextColor1, newNextTime1;
+        if (isH2Yellow) {
+            newNextColor1 = curColor1;
+            newNextTime1 = curTime1;
+        } else {
+            if (nextColor1 === "yellow") {
+                newNextColor1 = "red";
+                newNextTime1 = Math.round(red1);
+            } else if (nextColor1 === "red") {
+                newNextColor1 = "green";
+                newNextTime1 = Math.round(green1);
+            } else {
+                newNextColor1 = "yellow";
+                newNextTime1 = yellow_time;
+            }
+        }
+
+        // HƯỚNG 2: Nếu HƯỚNG 1 đang vàng thì giữ nguyên nextColor và nextTime
+        let newNextColor2, newNextTime2;
+        if (isH1Yellow) {
+            newNextColor2 = curColor2;
+            newNextTime2 = curTime2;
+        } else {
+            if (nextColor2 === "yellow") {
+                newNextColor2 = "red";
+                newNextTime2 = Math.round(red2);
+            } else if (nextColor2 === "red") {
+                newNextColor2 = "green";
+                newNextTime2 = Math.round(green2);
+            } else {
+                newNextColor2 = "yellow";
+                newNextTime2 = yellow_time;
+            }
+        }
+        // --- KẾT THÚC SỬA ĐOẠN NÀY ---
+
+        // Cập nhật bóng đèn & text
+        document.getElementById('light1_red').className    = 'light ' + (curColor1 === 'red'    ? 'red'    : 'off');
+        document.getElementById('light1_yellow').className = 'light ' + (curColor1 === 'yellow' ? 'yellow' : 'off');
+        document.getElementById('light1_green').className  = 'light ' + (curColor1 === 'green'  ? 'green'  : 'off');
+        document.getElementById('cur_label1').textContent  = curColor1 === 'green' ? 'XANH' : (curColor1 === 'yellow' ? 'VÀNG' : 'ĐỎ');
+        document.getElementById('cur_time1').textContent   = Math.round(curTime1);
+        document.getElementById('next_label1').textContent = newNextColor1 === 'green' ? 'XANH' : (newNextColor1 === 'yellow' ? 'VÀNG' : 'ĐỎ');
+        document.getElementById('next_time1').textContent  = newNextTime1;
+
+        document.getElementById('light2_red').className    = 'light ' + (curColor2 === 'red'    ? 'red'    : 'off');
+        document.getElementById('light2_yellow').className = 'light ' + (curColor2 === 'yellow' ? 'yellow' : 'off');
+        document.getElementById('light2_green').className  = 'light ' + (curColor2 === 'green'  ? 'green'  : 'off');
+        document.getElementById('cur_label2').textContent  = curColor2 === 'green' ? 'XANH' : (curColor2 === 'yellow' ? 'VÀNG' : 'ĐỎ');
+        document.getElementById('cur_time2').textContent   = Math.round(curTime2);
+        document.getElementById('next_label2').textContent = newNextColor2 === 'green' ? 'XANH' : (newNextColor2 === 'yellow' ? 'VÀNG' : 'ĐỎ');
+        document.getElementById('next_time2').textContent  = newNextTime2;
+    }
+
+    socket.on('update_status', (data) => {
+        updateLights(
+            data.phase,
+            data.countdown,
+            data.green1,
+            data.red1,
+            data.green2,
+            data.red2,
+            data.yellow_time // Sử dụng yellow_time từ server
+        );
+    });
+
+    socket.on('connect_error', (error) => {
+        console.error('Lỗi kết nối SocketIO:', error);
+    });
+    </script>
+</body>
+</html>
